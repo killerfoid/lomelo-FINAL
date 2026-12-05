@@ -2,13 +2,13 @@
 // ИНИЦИАЛИЗАЦИЯ TELEGRAM WEB APP
 // ═══════════════════════════════════════════════════════════
 
-console.log('=== script.js LOADED v4.6 ===');
+console.log('=== script.js FINAL v1.0 [BUILD_20261205_1745] ===');
 
 // Индикатор загрузки
 setTimeout(() => {
     const indicator = document.getElementById('loadIndicator');
     if (indicator) {
-        indicator.textContent = 'Script LOADED v4.6 ✓';
+        indicator.textContent = '🚀 FINAL v1.0 ✓';
         indicator.className = 'loaded';
         setTimeout(() => indicator.remove(), 3000);
     }
