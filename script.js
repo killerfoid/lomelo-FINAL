@@ -85,6 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
         loadProfileData();
         loadShopProducts();  // Загружаем товары из API
+        navigateTo('shop');   // Открываем страницу магазина
     }
 });
 
