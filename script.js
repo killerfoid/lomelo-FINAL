@@ -963,7 +963,7 @@ async function processStarsTopup() {
 // ПОПОЛНЕНИЕ ЧЕРЕЗ USDT
 // ═══════════════════════════════════════════════════════════
 
-function processUsdtTopup() {
+async function processUsdtTopup() {
     const amount = parseFloat(document.getElementById('topupAmountUsdt').value);
     
     if (!amount || amount <= 0) {
@@ -983,14 +983,38 @@ function processUsdtTopup() {
     
     showLoader('Создание заявки...');
     
-    setTimeout(() => {
+    try {
+        // Получаем user_id из Telegram
+        const userId = tg?.initDataUnsafe?.user?.id;
+        if (!userId) {
+            throw new Error('User ID not found');
+        }
+        
         hideLoader();
-        showSuccess('Следующий шаг', 'Вернитесь в бота и выберите "Пополнить через USDT"');
+        
+        // Показываем сообщение
+        showSuccess(
+            '💸 Создание инвойса...',
+            `Сумма: ${amount}₽\n\nСейчас откроется окно для оплаты через @send`
+        );
+        
         setTimeout(() => {
             closeSuccessModal();
-            navigateTo('home');
-        }, 2500);
-    }, 1000);
+            // Отправляем данные боту через sendData
+            if (tg) {
+                tg.sendData(JSON.stringify({
+                    action: 'create_send_topup',
+                    user_id: userId,
+                    amount: amount
+                }));
+            }
+        }, 2000);
+        
+    } catch (error) {
+        hideLoader();
+        console.error('Error creating USDT invoice:', error);
+        if (tg) tg.showAlert('Ошибка создания заявки: ' + error.message);
+    }
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -1048,7 +1072,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-function processSbpTopup() {
+async function processSbpTopup() {
     const amount = parseFloat(document.getElementById('topupAmountSbp').value);
     const bank = document.querySelector('input[name="sbpBank"]:checked')?.value;
     const comment = document.getElementById('sbpCommentSelect')?.value;
@@ -1075,25 +1099,67 @@ function processSbpTopup() {
     
     showLoader('Отправка чека...');
     
-    // Конвертируем файл в base64
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        const base64 = e.target.result;
+    try {
+        // Получаем user_id из Telegram
+        const userId = tg?.initDataUnsafe?.user?.id;
+        if (!userId) {
+            throw new Error('User ID not found');
+        }
         
-        // В будущем отправим на API:
-        // await fetch(`${API_URL}/api/sbp_topup`, {...})
+        // Конвертируем файл в base64
+        const reader = new FileReader();
+        reader.onload = async function(e) {
+            const base64 = e.target.result;
+            
+            try {
+                // Отправляем на API
+                const response = await fetch(`${API_URL}/api/sbp-topup`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        user_id: userId,
+                        amount: amount,
+                        bank: bank,
+                        comment: comment,
+                        receipt: base64
+                    })
+                });
+                
+                const data = await response.json();
+                
+                hideLoader();
+                
+                if (data.success) {
+                    showSuccess('Чек отправлен!', 'Администратор проверит платёж в ближайшее время. Вы получите уведомление в боте');
+                    setTimeout(() => {
+                        closeSuccessModal();
+                        navigateTo('home');
+                        // Очищаем форму
+                        document.getElementById('topupAmountSbp').value = '';
+                        document.getElementById('sbpCommentSelect').value = '';
+                        sbpReceiptFile = null;
+                        document.getElementById('receiptPreview').style.display = 'none';
+                    }, 2500);
+                } else {
+                    if (tg) tg.showAlert('Ошибка: ' + (data.error || 'Unknown error'));
+                }
+                
+            } catch (error) {
+                hideLoader();
+                console.error('Error submitting SBP receipt:', error);
+                if (tg) tg.showAlert('Ошибка отправки чека: ' + error.message);
+            }
+        };
         
-        setTimeout(() => {
-            hideLoader();
-            showSuccess('Чек отправлен!', 'Администратор проверит платёж в ближайшее время');
-            setTimeout(() => {
-                closeSuccessModal();
-                navigateTo('home');
-            }, 2500);
-        }, 1000);
-    };
-    
-    reader.readAsDataURL(sbpReceiptFile);
+        reader.readAsDataURL(sbpReceiptFile);
+        
+    } catch (error) {
+        hideLoader();
+        console.error('Error processing SBP topup:', error);
+        if (tg) tg.showAlert('Ошибка: ' + error.message);
+    }
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -1101,7 +1167,7 @@ function processSbpTopup() {
 // ═══════════════════════════════════════════════════════════
 
 async function loadShopProducts() {
-    const shopContainer = document.querySelector('#shopPage .product-grid') || document.querySelector('#shopPage .container');
+    const shopContainer = document.querySelector('#categoriesList') || document.querySelector('#shopPage .container');
     if (!shopContainer) {
         console.error('Shop container not found');
         return;
@@ -1140,8 +1206,11 @@ async function loadShopProducts() {
 }
 
 function renderShopProducts(products, categories) {
-    const shopContainer = document.querySelector('#shopPage .product-grid');
-    if (!shopContainer) return;
+    const shopContainer = document.querySelector('#categoriesList');
+    if (!shopContainer) {
+        console.error('categoriesList not found!');
+        return;
+    }
     
     shopContainer.innerHTML = '';
     
